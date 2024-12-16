@@ -1,0 +1,69 @@
+= cl-sesame
+
+An OAuth 2.0 / OpenID Connect *authorisation server* for Common Lisp,
+with a matching client used to test it. Signing and verification run
+through a small C shim over OpenSSL, so no cryptographic primitive is
+reimplemented in Lisp.
+
+Most Common Lisp OAuth libraries are clients: they consume tokens
+somebody else issued. This one issues them. It exists for applications
+that want to be their own identity provider rather than deploy and
+operate a second service beside themselves.
+
+== Scope
+
+Implemented:
+
+* Authorisation code flow with Proof Key for Code Exchange (PKCE,
+  RFC 7636) mandatory — no downgrade path, and the `plain` method is
+  not implemented, so it cannot be downgraded to
+* Single-use authorisation codes bound to client, redirect URI and
+  PKCE challenge
+* RS256-signed access tokens and JSON Web Key Set (JWKS) publication
+* Refresh token rotation, where presenting a spent token revokes every
+  token descended from the same grant
+* OpenID Connect identity tokens with `nonce`, `auth_time` and
+  `at_hash`, and a discovery document
+* The response of a userinfo endpoint
+* Password hashing and verification, PBKDF2 with a self-describing
+  stored form
+
+The OpenID Connect support is exercised by the OpenID Foundation
+conformance suite through the FHIRAbend server, which is built on this
+library; the library is not certified.
+
+Deliberately *not* in scope: dynamic client registration, user storage,
+consent screens, session management, HTTP routing. The library is given
+clients and users by the calling application and hands back decisions and
+tokens; where those records live, and what the login page looks like, is
+the application's business.
+
+== Structure
+
+[cols="1,3"]
+|===
+| `cl-sesame` | Cryptographic primitives over the C shim: key generation, RS256 sign and verify, JWKS conversion, password hashing
+| `cl-sesame/provider` | Authorisation-server logic — request validation, code issuance and exchange, token minting, refresh rotation
+| `cl-sesame/client` | A client — discovery, key-set fetch, the authorisation-code flow and refresh, with every check a client owes; primarily so the test suite can drive the provider adversarially over real HTTP
+| `libsesame/` | The C shim, linked against OpenSSL
+|===
+
+== Building
+
+The C shim is built separately from the Lisp system and must exist
+before the system is loaded. `cl-sesame/client` additionally needs
+hclo, whose own shim must be built too:
+
+[source,sh]
+----
+make -C libsesame          # produces libsesame/build/libsesame.so
+make test                  # runs the Lisp suite
+----
+
+Building the shim needs a C compiler and OpenSSL development headers
+(`libssl-dev` on Debian and derivatives).
+
+== Licence
+
+GNU Affero General Public License, version 3 or later; see `LICENCE`
+and `NOTICE`.

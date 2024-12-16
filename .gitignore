@@ -1,0 +1,10 @@
+# Emacs backup files
+*~
+\#*\#
+
+# C shim build output
+/libsesame/build/
+
+# ASDF/quicklisp
+*.fasl
+.qlot/
