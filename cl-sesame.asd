@@ -9,7 +9,12 @@ JOSE cryptography via a C shim over OpenSSL."
   :depends-on ("cffi")
   :pathname "src"
   :serial t
-  :components ((:file "package"))
+  :components ((:file "package")
+               ;; library before ffi: the foreign library loads before any defcfun
+               (:file "library")
+               (:file "ffi")
+               (:file "base64url")
+               (:file "crypto"))
   :in-order-to ((test-op (test-op "cl-sesame/test"))))
 
 (defsystem "cl-sesame/test"
@@ -18,6 +23,7 @@ JOSE cryptography via a C shim over OpenSSL."
   :pathname "test"
   :serial t
   :components ((:file "package")
-               (:file "suite"))
+               (:file "suite")
+               (:file "test-crypto"))
   :perform (test-op (op c)
              (uiop:symbol-call '#:cl-sesame/test '#:run-tests)))

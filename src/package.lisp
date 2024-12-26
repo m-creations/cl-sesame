@@ -2,4 +2,27 @@
 
 (defpackage #:cl-sesame
   (:use #:common-lisp)
-  (:nicknames #:sesame))
+  (:nicknames #:sesame)
+  (:export
+   ;; conditions
+   #:sesame-error
+   #:sesame-error-status
+   #:sesame-error-operation
+   ;; keys
+   #:generate-rsa-key
+   #:public-key
+   #:rsa-public-parameters
+   ;; signing
+   #:sign-rs256
+   #:verify-rs256
+   ;; encoding
+   #:base64url-encode
+   #:base64url-decode
+   ;; randomness
+   #:random-octets
+   #:random-token
+   ;; passwords
+   #:derive-key
+   #:secure-equal-p
+   #:hash-password
+   #:verify-password))
