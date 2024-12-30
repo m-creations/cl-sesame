@@ -25,4 +25,19 @@
    #:derive-key
    #:secure-equal-p
    #:hash-password
-   #:verify-password))
+   #:verify-password
+   ;; json
+   #:json-write-error
+   #:write-json
+   #:json-string
+   #:json-octets
+   #:parse-json
+   ;; tokens
+   #:*clock*
+   #:encode-jwt
+   #:decode-jwt
+   #:jwt-kid
+   #:verify-jwt
+   ;; key sets
+   #:public-jwk
+   #:jwks))

@@ -6,7 +6,7 @@ JOSE cryptography via a C shim over OpenSSL."
   :author "m-creations GmbH"
   :licence "AGPL-3.0-or-later"
   :version "0.1.0"
-  :depends-on ("cffi")
+  :depends-on ("cffi" "jaysimd")
   :pathname "src"
   :serial t
   :components ((:file "package")
@@ -14,7 +14,10 @@ JOSE cryptography via a C shim over OpenSSL."
                (:file "library")
                (:file "ffi")
                (:file "base64url")
-               (:file "crypto"))
+               (:file "crypto")
+               (:file "json")
+               (:file "jwt")
+               (:file "jwk"))
   :in-order-to ((test-op (test-op "cl-sesame/test"))))
 
 (defsystem "cl-sesame/test"
@@ -24,6 +27,8 @@ JOSE cryptography via a C shim over OpenSSL."
   :serial t
   :components ((:file "package")
                (:file "suite")
-               (:file "test-crypto"))
+               (:file "test-crypto")
+               (:file "test-json")
+               (:file "test-jwt"))
   :perform (test-op (op c)
              (uiop:symbol-call '#:cl-sesame/test '#:run-tests)))
