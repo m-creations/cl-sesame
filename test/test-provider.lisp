@@ -1,0 +1,311 @@
+;;;; SPDX-License-Identifier: AGPL-3.0-or-later
+
+(in-package #:cl-sesame/test)
+
+(in-suite sesame-tests)
+
+(defparameter +redirect+ "https://app.example/callback")
+
+(defparameter +other-redirect+ "https://other.example/callback")
+
+(defun test-clients ()
+  (list (sesame.provider:make-client
+         "app"
+         :redirect-uris (list +redirect+ "https://app.example/second")
+         :scopes '("read" "write" "openid"))
+        (sesame.provider:make-client
+         "confidential-app"
+         :redirect-uris (list +other-redirect+)
+         :scopes '("read")
+         :confidential-p t
+         :secret-hash (sesame:hash-password "s3cret" :iterations 1000))
+        (sesame.provider:make-client
+         "evil"
+         :redirect-uris (list "https://evil.example/callback")
+         :scopes '("read"))))
+
+(defun test-issuer ()
+  (sesame.provider:make-issuer
+   :name "https://issuer.example"
+   :signing-key (private-key)
+   :kid "key-1"))
+
+(defun verifier ()
+  (let ((verifier (sesame:random-token 32)))
+    (values verifier (sesame:base64url-encode (sesame:sha256 verifier)))))
+
+(defun authorize (&rest overrides)
+  (multiple-value-bind (verifier challenge) (verifier)
+    (declare (ignore verifier))
+    (apply #'sesame.provider:validate-authorization-request
+           (append overrides
+                   (list :client-id "app"
+                         :redirect-uri +redirect+
+                         :response-type "code"
+                         :scope "read openid"
+                         :state "xyz"
+                         :code-challenge challenge
+                         :code-challenge-method "S256"
+                         :clients (test-clients))))))
+
+(defmacro refused ((&rest bindings) &body body)
+  (declare (ignore bindings))
+  `(handler-case (progn ,@body nil)
+     (sesame.provider:token-error (condition)
+       (sesame.provider:token-error-code condition))))
+
+(deftest test-authorize-accepts-a-well-formed-request ()
+  (multiple-value-bind (disposition request) (authorize)
+    (is (eq :ok disposition))
+    (is (string= +redirect+ (sesame.provider:request-redirect-uri request)))
+    (is (equal '("read" "openid") (sesame.provider:request-scope request)))
+    (is (string= "xyz" (sesame.provider:request-state request)))))
+
+(deftest test-authorize-refuses-to-redirect-to-an-unregistered-uri ()
+  (dolist (uri (list "https://evil.example/callback"
+                     ;; each of these is a relaxation
+                     (concatenate 'string +redirect+ ".evil.example")
+                     (concatenate 'string +redirect+ "/../evil")
+                     (concatenate 'string +redirect+ "?next=//evil.example")
+                     (concatenate 'string +redirect+ "#@evil.example")
+                     (concatenate 'string +redirect+ "@evil.example")
+                     (concatenate 'string +redirect+ "/")
+                     (string-upcase +redirect+)
+                     "http://app.example/callback"
+                     nil))
+    (multiple-value-bind (disposition reason) (authorize :redirect-uri uri)
+      (is (eq :reject disposition) "expected ~s to be rejected outright" uri)
+      (is (eq :redirect-uri-mismatch reason)))))
+
+(deftest test-authorize-rejects-an-unknown-client ()
+  (multiple-value-bind (disposition reason) (authorize :client-id "nobody")
+    (is (eq :reject disposition))
+    (is (eq :unknown-client reason)))
+  (multiple-value-bind (disposition reason) (authorize :client-id nil)
+    (is (eq :reject disposition))
+    (is (eq :unknown-client reason))))
+
+(deftest test-authorize-requires-pkce ()
+  (multiple-value-bind (disposition error) (authorize :code-challenge nil)
+    (is (eq :redirect disposition))
+    (is (string= "invalid_request" error))))
+
+(deftest test-authorize-refuses-the-plain-pkce-method ()
+  (dolist (method '("plain" "PLAIN" "S1" "" nil))
+    (multiple-value-bind (disposition error)
+        (authorize :code-challenge-method method)
+      (is (eq :redirect disposition) "expected ~s to be refused" method)
+      (is (string= "invalid_request" error)))))
+
+(deftest test-authorize-rejects-other-response-types ()
+  (dolist (type '("token" "id_token" "code token" "" nil))
+    (multiple-value-bind (disposition error) (authorize :response-type type)
+      (is (eq :redirect disposition) "expected ~s to be refused" type)
+      (is (string= "unsupported_response_type" error)))))
+
+(deftest test-authorize-narrows-scope-to-the-registration ()
+  (multiple-value-bind (disposition request)
+      (authorize :scope "read write admin delete")
+    (is (eq :ok disposition))
+    (is (equal '("read" "write") (sesame.provider:request-scope request)))))
+
+(deftest test-error-redirect-is-well-formed ()
+  (let ((uri (sesame.provider:redirect-uri-for-error
+              +redirect+ "invalid_request" "a b&c")))
+    (is (search "error=invalid_request" uri))
+    ;; the state comes back percent-encoded
+    (is (search "state=a%20b%26c" uri))
+    (is (eql 0 (search +redirect+ uri))))
+  (let ((uri (sesame.provider:redirect-uri-for-error
+              "https://app.example/cb?already=1" "x" nil)))
+    (is (search "?already=1&error=x" uri))))
+
+(defun granted (&key (scope "read openid"))
+  (multiple-value-bind (verifier challenge) (verifier)
+    (multiple-value-bind (disposition request)
+        (sesame.provider:validate-authorization-request
+         :client-id "app" :redirect-uri +redirect+ :response-type "code"
+         :scope scope :state "xyz"
+         :code-challenge challenge :code-challenge-method "S256"
+         :clients (test-clients))
+      (is (eq :ok disposition))
+      (let ((store (sesame.provider:make-memory-store)))
+        (values (sesame.provider:issue-code store request :subject "user-1")
+                verifier store (test-issuer))))))
+
+(defun exchange (code verifier store issuer &rest overrides)
+  (apply #'sesame.provider:exchange-code issuer store
+         (append overrides
+                 (list :code code
+                       :client-id "app"
+                       :redirect-uri +redirect+
+                       :code-verifier verifier
+                       :clients (test-clients)))))
+
+(deftest test-code-exchange-round-trip ()
+  (multiple-value-bind (code verifier store issuer) (granted)
+    (let ((grant (exchange code verifier store issuer)))
+      (is (sesame.provider:grant-access-token grant))
+      (is (sesame.provider:grant-refresh-token grant))
+      (is (equal '("read" "openid") (sesame.provider:grant-scope grant)))
+      ;; the access token verifies against the published key
+      (let ((claims (sesame:verify-jwt (sesame.provider:grant-access-token grant)
+                                       (public-key)
+                                       :issuer "https://issuer.example")))
+        (is (hash-table-p claims))
+        (is (string= "user-1" (gethash "sub" claims)))
+        (is (string= "read openid" (gethash "scope" claims)))
+        (is (string= "app" (gethash "aud" claims)))))))
+
+(deftest test-a-code-cannot-be-replayed ()
+  (multiple-value-bind (code verifier store issuer) (granted)
+    (is (exchange code verifier store issuer))
+    (is (string= "invalid_grant"
+                 (refused () (exchange code verifier store issuer))))
+    (is (string= "invalid_grant"
+                 (refused () (exchange "never-existed" verifier store issuer))))))
+
+(deftest test-a-failed-exchange-still-spends-the-code ()
+  (multiple-value-bind (code verifier store issuer) (granted)
+    (is (string= "invalid_grant"
+                 (refused () (exchange code "wrong-verifier" store issuer))))
+    (is (string= "invalid_grant"
+                 (refused () (exchange code verifier store issuer))))))
+
+(deftest test-code-exchange-requires-the-right-verifier ()
+  (multiple-value-bind (code verifier store issuer) (granted)
+    (declare (ignore verifier))
+    (is (string= "invalid_grant"
+                 (refused () (exchange code (sesame:random-token) store issuer)))))
+  ;; Omitting it entirely is a downgrade attempt, not an oversight.
+  (multiple-value-bind (code verifier store issuer) (granted)
+    (declare (ignore verifier))
+    (is (string= "invalid_grant"
+                 (refused () (exchange code nil store issuer))))))
+
+(deftest test-a-code-is-bound-to-the-client-it-was-issued-to ()
+  (multiple-value-bind (code verifier store issuer) (granted)
+    (is (string= "invalid_grant"
+                 (refused ()
+                   (exchange code verifier store issuer :client-id "evil"))))))
+
+(deftest test-a-code-is-bound-to-its-redirect-uri ()
+  (multiple-value-bind (code verifier store issuer) (granted)
+    (is (string= "invalid_grant"
+                 (refused ()
+                   (exchange code verifier store issuer
+                             :redirect-uri "https://app.example/second"))))))
+
+(deftest test-code-exchange-rejects-an-unknown-client ()
+  (multiple-value-bind (code verifier store issuer) (granted)
+    (is (string= "invalid_client"
+                 (refused ()
+                   (exchange code verifier store issuer :client-id "nobody"))))))
+
+(deftest test-a-code-expires ()
+  (multiple-value-bind (code verifier store issuer) (granted)
+    (let ((sesame:*clock*
+            (let ((later (+ (sesame:now)
+                            (sesame.provider:issuer-code-lifetime issuer)
+                            1)))
+              (constantly later))))
+      (is (string= "invalid_grant"
+                   (refused () (exchange code verifier store issuer)))))))
+
+(deftest test-confidential-clients-must-authenticate ()
+  (let* ((store (sesame.provider:make-memory-store))
+         (issuer (test-issuer))
+         (arguments (list :code "x" :client-id "confidential-app"
+                          :redirect-uri +other-redirect+
+                          :code-verifier "v" :clients (test-clients))))
+    ;; no secret and a wrong secret both fail as client authentication
+    (is (string= "invalid_client"
+                 (refused () (apply #'sesame.provider:exchange-code
+                                    issuer store arguments))))
+    (is (string= "invalid_client"
+                 (refused () (apply #'sesame.provider:exchange-code
+                                    issuer store
+                                    :client-secret "wrong" arguments))))
+    ;; with the right secret it fails at the code
+    (is (string= "invalid_grant"
+                 (refused () (apply #'sesame.provider:exchange-code
+                                    issuer store
+                                    :client-secret "s3cret" arguments))))))
+
+(defun refresh (issuer store token &rest overrides)
+  (apply #'sesame.provider:refresh-tokens issuer store
+         (append overrides
+                 (list :refresh-token token
+                       :client-id "app"
+                       :clients (test-clients)))))
+
+(deftest test-refresh-rotates ()
+  (multiple-value-bind (code verifier store issuer) (granted)
+    (let* ((first (exchange code verifier store issuer))
+           (second (refresh issuer store
+                            (sesame.provider:grant-refresh-token first))))
+      (is (sesame.provider:grant-access-token second))
+      ;; the refresh token must have changed
+      (is (not (string= (sesame.provider:grant-refresh-token first)
+                        (sesame.provider:grant-refresh-token second))))
+      (is (equal '("read" "openid") (sesame.provider:grant-scope second))))))
+
+(deftest test-refresh-reuse-revokes-the-whole-family ()
+  (multiple-value-bind (code verifier store issuer) (granted)
+    (let* ((first (exchange code verifier store issuer))
+           (old (sesame.provider:grant-refresh-token first))
+           (second (refresh issuer store old))
+           (current (sesame.provider:grant-refresh-token second)))
+      ;; The attacker replays the token the client already rotated.
+      (is (string= "invalid_grant" (refused () (refresh issuer store old))))
+      ;; the client's current token is dead too
+      (is (string= "invalid_grant" (refused () (refresh issuer store current)))))))
+
+(deftest test-refresh-is-bound-to-its-client ()
+  (multiple-value-bind (code verifier store issuer) (granted)
+    (let ((grant (exchange code verifier store issuer)))
+      (is (string= "invalid_grant"
+                   (refused ()
+                     (refresh issuer store
+                              (sesame.provider:grant-refresh-token grant)
+                              :client-id "evil")))))))
+
+(deftest test-refresh-may-narrow-scope-but-not-widen-it ()
+  (multiple-value-bind (code verifier store issuer) (granted)
+    (let* ((grant (exchange code verifier store issuer))
+           (narrowed (refresh issuer store
+                              (sesame.provider:grant-refresh-token grant)
+                              :scope "read")))
+      (is (equal '("read") (sesame.provider:grant-scope narrowed))))
+    ;; Asking for more than was granted yields only what overlaps.
+    (multiple-value-bind (code verifier store issuer) (granted :scope "read")
+      (let* ((grant (exchange code verifier store issuer))
+             (widened (refresh issuer store
+                               (sesame.provider:grant-refresh-token grant)
+                               :scope "read write")))
+        (is (equal '("read") (sesame.provider:grant-scope widened)))))))
+
+(deftest test-refresh-rejects-an-unknown-token ()
+  (multiple-value-bind (code verifier store issuer) (granted)
+    (declare (ignore code verifier))
+    (is (string= "invalid_grant" (refused () (refresh issuer store "nonsense"))))
+    (is (string= "invalid_grant" (refused () (refresh issuer store nil))))))
+
+(deftest test-grant-response-shape ()
+  (multiple-value-bind (code verifier store issuer) (granted)
+    (let* ((grant (exchange code verifier store issuer))
+           (parsed (sesame:parse-json
+                    (sesame:json-octets
+                     (sesame.provider:grant-response grant)))))
+      (is (string= "Bearer" (gethash "token_type" parsed)))
+      (is (eql 3600 (gethash "expires_in" parsed)))
+      (is (string= "read openid" (gethash "scope" parsed)))
+      (is (gethash "access_token" parsed))
+      (is (gethash "refresh_token" parsed)))))
+
+(deftest test-scope-splitting ()
+  (is (equal '("a" "b") (sesame.provider:split-scope "a b")))
+  (is (equal '("a" "b") (sesame.provider:split-scope "  a   b  ")))
+  (is (null (sesame.provider:split-scope "")))
+  (is (null (sesame.provider:split-scope nil)))
+  (is (string= "a b" (sesame.provider:join-scope '("a" "b")))))

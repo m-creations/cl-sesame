@@ -1,0 +1,142 @@
+;;;; SPDX-License-Identifier: AGPL-3.0-or-later
+
+(in-package #:cl-sesame/provider)
+
+(defstruct (issuer (:conc-name issuer-))
+  (name nil :type string :read-only t)          ; the "iss" claim
+  (signing-key nil :type string :read-only t)   ; private key, PEM
+  (kid nil :read-only t)
+  (access-token-lifetime 3600 :read-only t)
+  ;; lifetime of an authorisation code
+  (code-lifetime 60 :read-only t)
+  (refresh-token-lifetime (* 60 60 24 14) :read-only t))
+
+(defstruct (grant (:conc-name grant-))
+  (access-token nil :read-only t)
+  (refresh-token nil :read-only t)
+  (id-token nil :read-only t)
+  (expires-in nil :read-only t)
+  (scope nil :type list :read-only t))
+
+(define-condition token-error (error)
+  ((code :initarg :code :reader token-error-code)
+   (description :initarg :description :initform nil
+                :reader token-error-description))
+  (:report (lambda (condition stream)
+             (format stream "~a~@[: ~a~]"
+                     (token-error-code condition)
+                     (token-error-description condition)))))
+
+(defun refuse (code &optional description)
+  (error 'token-error :code code :description description))
+
+(defun issue-code (store request &key subject claims)
+  (let ((code (random-token)))
+    (store-code store code
+                (list :client-id (client-id (request-client request))
+                      :redirect-uri (request-redirect-uri request)
+                      :challenge (request-challenge request)
+                      :scope (request-scope request)
+                      :subject subject
+                      :claims claims
+                      :issued-at (now)))
+    code))
+
+(defun exchange-code (issuer store &key code client-id client-secret
+                                        redirect-uri code-verifier clients)
+  (let ((client (and client-id (find-client client-id clients))))
+    (unless client
+      (refuse "invalid_client" "no such client"))
+    (unless (authenticate-client client client-secret)
+      (refuse "invalid_client" "client authentication failed"))
+    ;; redeem first: a code that fails a check below is used up too
+    (let ((record (and code (redeem-code store code))))
+      (unless record
+        (refuse "invalid_grant" "unknown or already redeemed code"))
+      (unless (equal (getf record :client-id) (client-id client))
+        (refuse "invalid_grant" "code was issued to another client"))
+      (unless (and redirect-uri
+                   (equal (getf record :redirect-uri) redirect-uri))
+        (refuse "invalid_grant" "redirect_uri does not match the request"))
+      (unless (pkce-matches-p code-verifier (getf record :challenge))
+        (refuse "invalid_grant" "code_verifier does not match the challenge"))
+      (when (> (now) (+ (getf record :issued-at) (issuer-code-lifetime issuer)))
+        (refuse "invalid_grant" "code has expired"))
+      (issue-grant issuer store client
+                   :subject (getf record :subject)
+                   :scope (getf record :scope)
+                   :claims (getf record :claims)
+                   :family (random-token 16)))))
+
+(defun issue-grant (issuer store client &key subject scope claims family)
+  (let* ((expires-in (issuer-access-token-lifetime issuer))
+         (issued-at (now))
+         (access-token
+           (encode-jwt (append (list (cons "iss" (issuer-name issuer))
+                                     (cons "sub" subject)
+                                     (cons "aud" (client-id client))
+                                     (cons "scope" (join-scope scope))
+                                     (cons "iat" issued-at)
+                                     (cons "exp" (+ issued-at expires-in)))
+                               claims)
+                       (issuer-signing-key issuer)
+                       :kid (issuer-kid issuer)))
+         (refresh-token (random-token)))
+    (store-refresh store refresh-token
+                   (list :client-id (client-id client)
+                         :subject subject
+                         :scope scope
+                         :claims claims
+                         :family family
+                         :issued-at issued-at))
+    (make-grant :access-token access-token
+                :refresh-token refresh-token
+                :expires-in expires-in
+                :scope scope)))
+
+(defun refresh-tokens (issuer store &key refresh-token client-id
+                                         client-secret scope clients)
+  (let ((client (and client-id (find-client client-id clients))))
+    (unless client
+      (refuse "invalid_client" "no such client"))
+    (unless (authenticate-client client client-secret)
+      (refuse "invalid_client" "client authentication failed"))
+    (multiple-value-bind (record spent)
+        (if refresh-token
+            (redeem-refresh store refresh-token)
+            (values nil nil))
+      (when spent
+        (revoke-family store (getf spent :family))
+        (refuse "invalid_grant" "refresh token has already been used"))
+      (unless record
+        (refuse "invalid_grant" "unknown refresh token"))
+      (unless (equal (getf record :client-id) (client-id client))
+        ;; another client's refresh token
+        (revoke-family store (getf record :family))
+        (refuse "invalid_grant" "refresh token belongs to another client"))
+      (when (> (now) (+ (getf record :issued-at)
+                        (issuer-refresh-token-lifetime issuer)))
+        (revoke-family store (getf record :family))
+        (refuse "invalid_grant" "refresh token has expired"))
+      ;; A refresh may narrow its scope but never widen it.
+      (let ((narrowed (if scope
+                          (intersection (split-scope scope)
+                                        (getf record :scope)
+                                        :test #'string=)
+                          (getf record :scope))))
+        (issue-grant issuer store client
+                     :subject (getf record :subject)
+                     :scope narrowed
+                     :claims (getf record :claims)
+                     :family (getf record :family))))))
+
+(defun grant-response (grant)
+  (append (list (cons "access_token" (grant-access-token grant))
+                (cons "token_type" "Bearer")
+                (cons "expires_in" (grant-expires-in grant)))
+          (when (grant-refresh-token grant)
+            (list (cons "refresh_token" (grant-refresh-token grant))))
+          (when (grant-id-token grant)
+            (list (cons "id_token" (grant-id-token grant))))
+          (when (grant-scope grant)
+            (list (cons "scope" (join-scope (grant-scope grant)))))))

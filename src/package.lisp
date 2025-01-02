@@ -18,9 +18,10 @@
    ;; encoding
    #:base64url-encode
    #:base64url-decode
-   ;; randomness
+   ;; randomness and digests
    #:random-octets
    #:random-token
+   #:sha256
    ;; passwords
    #:derive-key
    #:secure-equal-p
@@ -34,6 +35,7 @@
    #:parse-json
    ;; tokens
    #:*clock*
+   #:now
    #:encode-jwt
    #:decode-jwt
    #:jwt-kid

@@ -429,6 +429,22 @@ int sesame_secure_compare(const uint8_t *a, size_t a_len,
         : SESAME_E_VERIFY_FAILED;
 }
 
+int sesame_sha256(const uint8_t *data, size_t len, uint8_t *out)
+{
+    unsigned int written = 0;
+
+    if (out == NULL || (data == NULL && len > 0)) {
+        return SESAME_E_BAD_ARG;
+    }
+    if (EVP_Digest(data, len, out, &written, EVP_sha256(), NULL) != 1) {
+        return SESAME_E_INTERNAL;
+    }
+    if (written != SESAME_SHA256_LENGTH) {
+        return SESAME_E_INTERNAL;
+    }
+    return SESAME_OK;
+}
+
 int sesame_random_bytes(uint8_t *out, size_t len)
 {
     if (out == NULL || len == 0 || len > INT_MAX) {

@@ -20,15 +20,30 @@ JOSE cryptography via a C shim over OpenSSL."
                (:file "jwk"))
   :in-order-to ((test-op (test-op "cl-sesame/test"))))
 
+(defsystem "cl-sesame/provider"
+  :description "OAuth 2.0 authorisation server logic, as functions over
+plain data: no transport, no storage, no user interface."
+  :author "m-creations GmbH"
+  :licence "AGPL-3.0-or-later"
+  :depends-on ("cl-sesame")
+  :pathname "provider"
+  :serial t
+  :components ((:file "package")
+               (:file "clients")
+               (:file "store")
+               (:file "authorize")
+               (:file "tokens")))
+
 (defsystem "cl-sesame/test"
   :description "Test suite for cl-sesame."
-  :depends-on ("cl-sesame" "hu.dwim.stefil")
+  :depends-on ("cl-sesame" "cl-sesame/provider" "hu.dwim.stefil")
   :pathname "test"
   :serial t
   :components ((:file "package")
                (:file "suite")
                (:file "test-crypto")
                (:file "test-json")
-               (:file "test-jwt"))
+               (:file "test-jwt")
+               (:file "test-provider"))
   :perform (test-op (op c)
              (uiop:symbol-call '#:cl-sesame/test '#:run-tests)))

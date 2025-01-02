@@ -1,0 +1,67 @@
+;;;; SPDX-License-Identifier: AGPL-3.0-or-later
+
+(defpackage #:cl-sesame/provider
+  (:use #:common-lisp)
+  (:nicknames #:sesame.provider)
+  (:import-from #:cl-sesame
+                #:now
+                #:sha256
+                #:random-token
+                #:base64url-encode
+                #:secure-equal-p
+                #:encode-jwt)
+  (:export
+   ;; clients
+   #:client
+   #:make-client
+   #:client-id
+   #:client-redirect-uris
+   #:client-scopes
+   #:client-confidential-p
+   #:client-secret-hash
+   #:find-client
+   ;; stores
+   #:store
+   #:memory-store
+   #:make-memory-store
+   #:store-code
+   #:redeem-code
+   #:store-refresh
+   #:redeem-refresh
+   #:revoke-family
+   ;; the authorisation request
+   #:authorization-request
+   #:request-client
+   #:request-redirect-uri
+   #:request-scope
+   #:request-state
+   #:request-challenge
+   #:validate-authorization-request
+   #:redirect-uri-for-error
+   ;; issuing and exchanging
+   #:issue-code
+   #:exchange-code
+   #:refresh-tokens
+   #:grant
+   #:grant-access-token
+   #:grant-refresh-token
+   #:grant-id-token
+   #:grant-expires-in
+   #:grant-scope
+   #:grant-response
+   ;; configuration
+   #:issuer
+   #:make-issuer
+   #:issuer-name
+   #:issuer-signing-key
+   #:issuer-kid
+   #:issuer-access-token-lifetime
+   #:issuer-code-lifetime
+   #:issuer-refresh-token-lifetime
+   ;; errors
+   #:token-error
+   #:token-error-code
+   #:token-error-description
+   ;; scope helpers
+   #:split-scope
+   #:join-scope))

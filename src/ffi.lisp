@@ -70,6 +70,9 @@
 (cffi:defcfun ("sesame_random_bytes" %random-bytes) :int
   (out :pointer) (len :size))
 
+(cffi:defcfun ("sesame_sha256" %sha256) :int
+  (data :pointer) (len :size) (out :pointer))
+
 (defun octets (thing)
   (etypecase thing
     (null (make-array 0 :element-type '(unsigned-byte 8)))

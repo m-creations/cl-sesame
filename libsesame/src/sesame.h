@@ -106,6 +106,12 @@ int sesame_secure_compare(const uint8_t *a, size_t a_len,
  */
 int sesame_random_bytes(uint8_t *out, size_t len);
 
+/* Length of a SHA-256 digest, in octets. */
+#define SESAME_SHA256_LENGTH 32
+
+/* Plain SHA-256. out must have room for SESAME_SHA256_LENGTH octets. */
+int sesame_sha256(const uint8_t *data, size_t len, uint8_t *out);
+
 #ifdef __cplusplus
 }
 #endif

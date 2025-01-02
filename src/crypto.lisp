@@ -95,6 +95,14 @@
     (check (%random-bytes buffer count) "generating random bytes")
     (foreign->octets buffer count)))
 
+(defparameter +sha256-length+ 32)
+
+(defun sha256 (message)
+  (with-octets-in (body body-length message)
+    (cffi:with-foreign-pointer (out +sha256-length+)
+      (check (%sha256 body body-length out) "hashing")
+      (foreign->octets out +sha256-length+))))
+
 (defun random-token (&optional (octets 32))
   (base64url-encode (random-octets octets)))
 
