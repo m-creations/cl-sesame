@@ -7,7 +7,9 @@
   (redirect-uri nil :type string :read-only t)
   (scope nil :type list :read-only t)
   (state nil :read-only t)
-  (challenge nil :type string :read-only t))
+  (challenge nil :type string :read-only t)
+  ;; carried through to the identity token unchanged
+  (nonce nil :read-only t))
 
 (defparameter +challenge-method+ "S256")
 
@@ -18,7 +20,7 @@
                        challenge)))
 
 (defun validate-authorization-request
-    (&key client-id redirect-uri response-type scope state
+    (&key client-id redirect-uri response-type scope state nonce
           code-challenge code-challenge-method clients)
   (let ((client (and client-id (find-client client-id clients))))
     (cond
@@ -41,7 +43,8 @@
                 :redirect-uri redirect-uri
                 :scope (granted-scope client scope)
                 :state state
-                :challenge code-challenge))))))
+                :challenge code-challenge
+                :nonce nonce))))))
 
 (defun redirect-uri-for-error (uri error state &key description)
   (format nil "~a~aerror=~a~@[&state=~a~]~@[&error_description=~a~]"

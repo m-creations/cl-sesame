@@ -2,15 +2,6 @@
 
 (in-package #:cl-sesame/provider)
 
-(defstruct (issuer (:conc-name issuer-))
-  (name nil :type string :read-only t)          ; the "iss" claim
-  (signing-key nil :type string :read-only t)   ; private key, PEM
-  (kid nil :read-only t)
-  (access-token-lifetime 3600 :read-only t)
-  ;; lifetime of an authorisation code
-  (code-lifetime 60 :read-only t)
-  (refresh-token-lifetime (* 60 60 24 14) :read-only t))
-
 (defstruct (grant (:conc-name grant-))
   (access-token nil :read-only t)
   (refresh-token nil :read-only t)
@@ -37,8 +28,10 @@
                       :redirect-uri (request-redirect-uri request)
                       :challenge (request-challenge request)
                       :scope (request-scope request)
+                      :nonce (request-nonce request)
                       :subject subject
                       :claims claims
+                      :auth-time (now)
                       :issued-at (now)))
     code))
 
@@ -66,9 +59,12 @@
                    :subject (getf record :subject)
                    :scope (getf record :scope)
                    :claims (getf record :claims)
+                   :nonce (getf record :nonce)
+                   :auth-time (getf record :auth-time)
                    :family (random-token 16)))))
 
-(defun issue-grant (issuer store client &key subject scope claims family)
+(defun issue-grant (issuer store client &key subject scope claims family
+                                             nonce auth-time)
   (let* ((expires-in (issuer-access-token-lifetime issuer))
          (issued-at (now))
          (access-token
@@ -87,10 +83,19 @@
                          :subject subject
                          :scope scope
                          :claims claims
+                         :nonce nonce
+                         :auth-time auth-time
                          :family family
                          :issued-at issued-at))
     (make-grant :access-token access-token
                 :refresh-token refresh-token
+                ;; only when the client asked for the user's identity
+                :id-token (when (openid-requested-p scope)
+                            (issue-id-token issuer client
+                                            :subject subject
+                                            :nonce nonce
+                                            :auth-time auth-time
+                                            :access-token access-token))
                 :expires-in expires-in
                 :scope scope)))
 
@@ -128,6 +133,8 @@
                      :subject (getf record :subject)
                      :scope narrowed
                      :claims (getf record :claims)
+                     ;; no nonce in a refreshed identity token
+                     :auth-time (getf record :auth-time)
                      :family (getf record :family))))))
 
 (defun grant-response (grant)

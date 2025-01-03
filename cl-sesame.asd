@@ -31,7 +31,11 @@ plain data: no transport, no storage, no user interface."
   :components ((:file "package")
                (:file "clients")
                (:file "store")
+               ;; the issuer before both users of it
+               (:file "issuer")
                (:file "authorize")
+               ;; oidc before tokens: ISSUE-GRANT mints identity tokens through it
+               (:file "oidc")
                (:file "tokens")))
 
 (defsystem "cl-sesame/test"

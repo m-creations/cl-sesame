@@ -309,3 +309,85 @@
   (is (null (sesame.provider:split-scope "")))
   (is (null (sesame.provider:split-scope nil)))
   (is (string= "a b" (sesame.provider:join-scope '("a" "b")))))
+
+(defun granted-openid (&key (scope "read openid") (nonce "n-once"))
+  (multiple-value-bind (verifier challenge) (verifier)
+    (multiple-value-bind (disposition request)
+        (sesame.provider:validate-authorization-request
+         :client-id "app" :redirect-uri +redirect+ :response-type "code"
+         :scope scope :state "xyz" :nonce nonce
+         :code-challenge challenge :code-challenge-method "S256"
+         :clients (test-clients))
+      (is (eq :ok disposition))
+      (let ((store (sesame.provider:make-memory-store)))
+        (values (sesame.provider:issue-code store request :subject "user-1")
+                verifier store (test-issuer))))))
+
+(deftest test-id-token-is-issued-for-the-openid-scope ()
+  (multiple-value-bind (code verifier store issuer) (granted-openid)
+    (let* ((grant (exchange code verifier store issuer))
+           (id-token (sesame.provider:grant-id-token grant)))
+      (is id-token)
+      (let ((claims (sesame:verify-jwt id-token (public-key)
+                                       :issuer "https://issuer.example"
+                                       ;; the audience is the client
+                                       :audience "app")))
+        (is (hash-table-p claims))
+        (is (string= "user-1" (gethash "sub" claims)))
+        (is (string= "n-once" (gethash "nonce" claims)))
+        (is (integerp (gethash "auth_time" claims)))))))
+
+(deftest test-no-id-token-without-the-openid-scope ()
+  (multiple-value-bind (code verifier store issuer) (granted :scope "read")
+    (let ((grant (exchange code verifier store issuer)))
+      (is (null (sesame.provider:grant-id-token grant))))))
+
+(deftest test-id-token-carries-at-hash ()
+  (multiple-value-bind (code verifier store issuer) (granted-openid)
+    (let* ((grant (exchange code verifier store issuer))
+           (claims (sesame:verify-jwt (sesame.provider:grant-id-token grant)
+                                      (public-key)))
+           (expected (sesame.provider:access-token-hash
+                      (sesame.provider:grant-access-token grant))))
+      (is (string= expected (gethash "at_hash" claims)))
+      ;; Half a SHA-256 digest, base64url encoded.
+      (is (= 16 (length (sesame:base64url-decode (gethash "at_hash" claims)))))
+      ;; And it really is bound: another token hashes differently.
+      (is (not (string= expected
+                        (sesame.provider:access-token-hash "something else")))))))
+
+(deftest test-nonce-is-echoed-only-when-sent ()
+  (multiple-value-bind (code verifier store issuer) (granted-openid :nonce nil)
+    (let ((claims (sesame:verify-jwt
+                   (sesame.provider:grant-id-token
+                    (exchange code verifier store issuer))
+                   (public-key))))
+      (is (null (gethash "nonce" claims))))))
+
+(deftest test-refreshed-id-token-drops-the-nonce ()
+  (multiple-value-bind (code verifier store issuer) (granted-openid)
+    (let* ((first (exchange code verifier store issuer))
+           (second (refresh issuer store
+                            (sesame.provider:grant-refresh-token first)))
+           (claims (sesame:verify-jwt (sesame.provider:grant-id-token second)
+                                      (public-key))))
+      (is (sesame.provider:grant-id-token second))
+      (is (null (gethash "nonce" claims)))
+      ;; auth_time still reports when the user actually authenticated.
+      (is (integerp (gethash "auth_time" claims))))))
+
+(deftest test-discovery-document-advertises-only-what-exists ()
+  (let* ((document (sesame.provider:discovery-document
+                    (test-issuer)
+                    :authorization-endpoint "https://issuer.example/authorize"
+                    :token-endpoint "https://issuer.example/token"
+                    :jwks-uri "https://issuer.example/jwks"))
+         (parsed (sesame:parse-json (sesame:json-octets document))))
+    (is (string= "https://issuer.example" (gethash "issuer" parsed)))
+    (is (equalp #("code") (gethash "response_types_supported" parsed)))
+    (is (equalp #("RS256")
+                (gethash "id_token_signing_alg_values_supported" parsed)))
+    ;; S256 alone
+    (is (equalp #("S256") (gethash "code_challenge_methods_supported" parsed)))
+    ;; no userinfo endpoint was given: the key is absent
+    (is (null (nth-value 1 (gethash "userinfo_endpoint" parsed))))))

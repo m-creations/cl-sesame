@@ -36,6 +36,7 @@
    #:request-scope
    #:request-state
    #:request-challenge
+   #:request-nonce
    #:validate-authorization-request
    #:redirect-uri-for-error
    ;; issuing and exchanging
@@ -58,6 +59,11 @@
    #:issuer-access-token-lifetime
    #:issuer-code-lifetime
    #:issuer-refresh-token-lifetime
+   #:issuer-id-token-lifetime
+   ;; openid connect
+   #:issue-id-token
+   #:access-token-hash
+   #:discovery-document
    ;; errors
    #:token-error
    #:token-error-code
