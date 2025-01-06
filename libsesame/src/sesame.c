@@ -10,6 +10,8 @@
 #include <openssl/core_names.h>
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
+#include <openssl/param_build.h>
+#include <openssl/params.h>
 #include <openssl/pem.h>
 #include <openssl/rand.h>
 #include <openssl/rsa.h>
@@ -269,6 +271,74 @@ int sesame_rsa_public_params(const char *pub_pem, size_t pub_pem_len,
                                 e, e_cap, e_len);
     EVP_PKEY_free(pkey);
     return rc_n != SESAME_OK ? rc_n : rc_e;
+}
+
+int sesame_rsa_public_from_params(const uint8_t *n, size_t n_len,
+                                  const uint8_t *e, size_t e_len,
+                                  char *pub_pem, size_t pub_cap,
+                                  size_t *pub_len)
+{
+    BIGNUM *bn_n = NULL;
+    BIGNUM *bn_e = NULL;
+    OSSL_PARAM_BLD *bld = NULL;
+    OSSL_PARAM *params = NULL;
+    EVP_PKEY_CTX *ctx = NULL;
+    EVP_PKEY *pkey = NULL;
+    int rc = SESAME_E_INTERNAL;
+
+    if (n == NULL || n_len == 0 || e == NULL || e_len == 0 ||
+        pub_len == NULL) {
+        return SESAME_E_BAD_ARG;
+    }
+    if (n_len > INT_MAX || e_len > INT_MAX) {
+        return SESAME_E_BAD_ARG;
+    }
+
+    bn_n = BN_bin2bn(n, (int)n_len, NULL);
+    bn_e = BN_bin2bn(e, (int)e_len, NULL);
+    if (bn_n == NULL || bn_e == NULL) {
+        goto done;
+    }
+
+    bld = OSSL_PARAM_BLD_new();
+    if (bld == NULL) {
+        goto done;
+    }
+    if (OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_N, bn_n) != 1 ||
+        OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_E, bn_e) != 1) {
+        goto done;
+    }
+    params = OSSL_PARAM_BLD_to_param(bld);
+    if (params == NULL) {
+        goto done;
+    }
+
+    ctx = EVP_PKEY_CTX_new_from_name(NULL, "RSA", NULL);
+    if (ctx == NULL) {
+        goto done;
+    }
+    if (EVP_PKEY_fromdata_init(ctx) != 1 ||
+        EVP_PKEY_fromdata(ctx, &pkey, EVP_PKEY_PUBLIC_KEY, params) != 1) {
+        /* malformed parameters are a bad key */
+        rc = SESAME_E_BAD_KEY;
+        goto done;
+    }
+
+    /* A published key set does not get to lower the bar. */
+    rc = sesame_check_rsa(pkey);
+    if (rc != SESAME_OK) {
+        goto done;
+    }
+    rc = sesame_emit_public_pem(pkey, pub_pem, pub_cap, pub_len);
+
+done:
+    EVP_PKEY_free(pkey);
+    EVP_PKEY_CTX_free(ctx);
+    OSSL_PARAM_free(params);
+    OSSL_PARAM_BLD_free(bld);
+    BN_free(bn_e);
+    BN_free(bn_n);
+    return rc;
 }
 
 /* ------------------------------------------------------------------ */

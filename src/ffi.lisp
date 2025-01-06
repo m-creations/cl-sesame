@@ -42,6 +42,11 @@
   (priv-pem :pointer) (priv-pem-len :size)
   (pub-pem :pointer) (pub-cap :size) (pub-len :pointer))
 
+(cffi:defcfun ("sesame_rsa_public_from_params" %rsa-public-from-params) :int
+  (n :pointer) (n-len :size)
+  (e :pointer) (e-len :size)
+  (pub-pem :pointer) (pub-cap :size) (pub-len :pointer))
+
 (cffi:defcfun ("sesame_rs256_sign" %rs256-sign) :int
   (priv-pem :pointer) (priv-pem-len :size)
   (msg :pointer) (msg-len :size)

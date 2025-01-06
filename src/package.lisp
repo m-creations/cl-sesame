@@ -12,6 +12,8 @@
    #:generate-rsa-key
    #:public-key
    #:rsa-public-parameters
+   #:rsa-public-key
+   #:jwk-public-key
    ;; signing
    #:sign-rs256
    #:verify-rs256

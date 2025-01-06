@@ -194,3 +194,25 @@ bm90IGEga2V5
                     "pbkdf2-sha256$notanumber$YWJj$YWJj"))
     (is (not (sesame:verify-password "x" stored))
         "expected ~s to fail verification" stored)))
+
+(deftest test-jwk-round-trip ()
+  (multiple-value-bind (modulus exponent)
+      (sesame:rsa-public-parameters (public-key))
+    (let ((rebuilt (sesame:rsa-public-key modulus exponent))
+          (signature (sesame:sign-rs256 (private-key) (ascii "signed"))))
+      (is (string= (public-key) rebuilt))
+      (is (sesame:verify-rs256 rebuilt (ascii "signed") signature))))
+  ;; And through the base64url form a key set actually carries.
+  (let* ((jwk (sesame:public-jwk (public-key) :kid "k"))
+         (field (lambda (name) (cdr (assoc name jwk :test #'string=))))
+         (rebuilt (sesame:jwk-public-key (funcall field "n")
+                                         (funcall field "e"))))
+    (is (string= (public-key) rebuilt))))
+
+(deftest test-jwk-rejects-unusable-keys ()
+  (signals sesame:sesame-error
+    (sesame:jwk-public-key "not base64url!" "AQAB"))
+  (signals sesame:sesame-error
+    ;; 256-bit modulus -- well-formed and far below the minimum.
+    (sesame:rsa-public-key (sesame:random-octets 32)
+                           (coerce #(1 0 1) '(vector (unsigned-byte 8))))))

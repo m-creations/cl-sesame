@@ -83,6 +83,17 @@ int sesame_rsa_public_params(const char *pub_pem, size_t pub_pem_len,
                              uint8_t *e, size_t e_cap, size_t *e_len);
 
 /*
+ * Build an RSA public key from a modulus and exponent, as PEM.
+ *
+ * The inverse of sesame_rsa_public_params. Both are big-endian unsigned
+ * integers. Refuses a key below SESAME_MIN_RSA_BITS.
+ */
+int sesame_rsa_public_from_params(const uint8_t *n, size_t n_len,
+                                  const uint8_t *e, size_t e_len,
+                                  char *pub_pem, size_t pub_cap,
+                                  size_t *pub_len);
+
+/*
  * PBKDF2-HMAC-SHA256. out_len is exact: the caller chooses the derived
  * key length and the whole buffer is filled.
  */

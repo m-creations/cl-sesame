@@ -70,6 +70,23 @@
                     (foreign->octets exponent
                                      (cffi:mem-ref exponent-length :size)))))))))
 
+(defun rsa-public-key (modulus exponent)
+  (with-octets-in (n n-length modulus)
+    (with-octets-in (e e-length exponent)
+      (octets->string
+       (call-for-output
+        +pem-buffer-size+ "building a public key"
+        (lambda (buffer capacity length)
+          (%rsa-public-from-params n n-length e e-length
+                                   buffer capacity length)))))))
+
+(defun jwk-public-key (n e)
+  (let ((modulus (base64url-decode n))
+        (exponent (base64url-decode e)))
+    (unless (and modulus exponent)
+      (error 'sesame-error :status -3 :operation "decoding a JSON Web Key"))
+    (rsa-public-key modulus exponent)))
+
 (defun sign-rs256 (private-pem message)
   (with-octets-in (key key-length private-pem)
     (with-octets-in (body body-length message)
