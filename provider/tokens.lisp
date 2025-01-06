@@ -21,7 +21,7 @@
 (defun refuse (code &optional description)
   (error 'token-error :code code :description description))
 
-(defun issue-code (store request &key subject claims)
+(defun issue-code (store request &key subject claims id-token-claims)
   (let ((code (random-token)))
     (store-code store code
                 (list :client-id (client-id (request-client request))
@@ -31,6 +31,7 @@
                       :nonce (request-nonce request)
                       :subject subject
                       :claims claims
+                      :id-token-claims id-token-claims
                       :auth-time (now)
                       :issued-at (now)))
     code))
@@ -59,12 +60,13 @@
                    :subject (getf record :subject)
                    :scope (getf record :scope)
                    :claims (getf record :claims)
+                   :id-token-claims (getf record :id-token-claims)
                    :nonce (getf record :nonce)
                    :auth-time (getf record :auth-time)
                    :family (random-token 16)))))
 
 (defun issue-grant (issuer store client &key subject scope claims family
-                                             nonce auth-time)
+                                             id-token-claims nonce auth-time)
   (let* ((expires-in (issuer-access-token-lifetime issuer))
          (issued-at (now))
          (access-token
@@ -83,6 +85,7 @@
                          :subject subject
                          :scope scope
                          :claims claims
+                         :id-token-claims id-token-claims
                          :nonce nonce
                          :auth-time auth-time
                          :family family
@@ -95,7 +98,8 @@
                                             :subject subject
                                             :nonce nonce
                                             :auth-time auth-time
-                                            :access-token access-token))
+                                            :access-token access-token
+                                            :claims id-token-claims))
                 :expires-in expires-in
                 :scope scope)))
 
@@ -133,6 +137,7 @@
                      :subject (getf record :subject)
                      :scope narrowed
                      :claims (getf record :claims)
+                     :id-token-claims (getf record :id-token-claims)
                      ;; no nonce in a refreshed identity token
                      :auth-time (getf record :auth-time)
                      :family (getf record :family))))))
