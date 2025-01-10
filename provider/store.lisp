@@ -14,6 +14,8 @@
 
 (defgeneric redeem-code (store code))
 
+(defgeneric consume-jti (store jti expiry))
+
 (defgeneric store-refresh (store token record))
 
 (defgeneric redeem-refresh (store token))
@@ -23,6 +25,7 @@
 (defclass memory-store (store)
   ((codes :initform (make-hash-table :test #'equal) :reader store-codes)
    (refreshes :initform (make-hash-table :test #'equal) :reader store-refreshes)
+   (jtis :initform (make-hash-table :test #'equal) :reader store-jtis)
    (lock :initform (make-lock) :reader store-lock)))
 
 (defun make-memory-store ()
@@ -30,15 +33,20 @@
 
 (defmethod store-code ((store memory-store) code record)
   (with-lock ((store-lock store))
+    (sweep-codes store)
     (setf (gethash code (store-codes store)) record)))
 
 (defmethod redeem-code ((store memory-store) code)
-  ;; lookup and removal are one critical section
+  ;; lookup and marking are one critical section
   (with-lock ((store-lock store))
     (let ((record (gethash code (store-codes store))))
-      (when record
-        (remhash code (store-codes store))
-        record))))
+      (cond ((null record) (values nil nil))
+            ((getf record :spent) (values nil record))
+            (t
+             ;; marked, not removed: a replay must find the family to revoke
+             (setf (gethash code (store-codes store))
+                   (list* :spent t record))
+             (values record nil))))))
 
 (defmethod store-refresh ((store memory-store) token record)
   (with-lock ((store-lock store))
@@ -78,3 +86,28 @@
                (store-refreshes store))
       (dolist (token doomed (length doomed))
         (remhash token (store-refreshes store))))))
+
+(defun sweep-codes (store)
+  (let ((cutoff (- (now) *retention*))
+        (doomed '()))
+    (maphash (lambda (code record)
+               (let ((issued (getf record :issued-at)))
+                 (when (and issued (< issued cutoff))
+                   (push code doomed))))
+             (store-codes store))
+    (dolist (code doomed)
+      (remhash code (store-codes store)))))
+
+(defmethod consume-jti ((store memory-store) jti expiry)
+  (with-lock ((store-lock store))
+    (let ((now (now))
+          (doomed '()))
+      ;; an identifier is forgotten when its assertion expires
+      (maphash (lambda (key until)
+                 (when (< until now) (push key doomed)))
+               (store-jtis store))
+      (dolist (key doomed) (remhash key (store-jtis store)))
+      (unless (gethash jti (store-jtis store))
+        (setf (gethash jti (store-jtis store))
+              (if (integerp expiry) expiry (+ now 300)))
+        t))))

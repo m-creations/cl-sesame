@@ -19,7 +19,12 @@
    #:client-scopes
    #:client-confidential-p
    #:client-secret-hash
+   #:client-keys
+   #:client-grant-types
+   #:client-grant-type-p
    #:find-client
+   #:+interactive-grant-types+
+   #:+jwt-bearer-assertion-type+
    ;; stores
    #:store
    #:memory-store
@@ -29,6 +34,7 @@
    #:store-refresh
    #:redeem-refresh
    #:revoke-family
+   #:consume-jti
    ;; the authorisation request
    #:authorization-request
    #:request-client
@@ -43,6 +49,7 @@
    #:issue-code
    #:exchange-code
    #:refresh-tokens
+   #:client-credentials-grant
    #:grant
    #:grant-access-token
    #:grant-refresh-token
@@ -56,6 +63,10 @@
    #:issuer-name
    #:issuer-signing-key
    #:issuer-kid
+   #:issuer-audience
+   #:issuer-token-endpoint
+   #:issuer-access-audience
+   #:issuer-audiences
    #:issuer-access-token-lifetime
    #:issuer-code-lifetime
    #:issuer-refresh-token-lifetime

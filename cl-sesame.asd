@@ -61,6 +61,7 @@ suite can drive the provider adversarially over real HTTP."
                (:file "test-json")
                (:file "test-jwt")
                (:file "test-provider")
+               (:file "test-backend")
                (:file "test-client"))
   :perform (test-op (op c)
              (uiop:symbol-call '#:cl-sesame/test '#:run-tests)))

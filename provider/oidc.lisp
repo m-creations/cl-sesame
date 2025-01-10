@@ -33,6 +33,11 @@
 (defun discovery-document (issuer &key authorization-endpoint token-endpoint
                                        jwks-uri userinfo-endpoint
                                        (scopes '("openid"))
+                                       (grant-types '("authorization_code"
+                                                      "refresh_token"))
+                                       (auth-methods '("client_secret_basic"
+                                                       "client_secret_post"
+                                                       "none"))
                                        (claims '("sub" "iss" "aud" "exp" "iat")))
   (append
    (list (cons "issuer" (issuer-name issuer))
@@ -40,13 +45,16 @@
          (cons "token_endpoint" token-endpoint)
          (cons "jwks_uri" jwks-uri)
          (cons "response_types_supported" #("code"))
-         (cons "grant_types_supported" #("authorization_code" "refresh_token"))
+         (cons "grant_types_supported" (coerce grant-types 'vector))
          (cons "subject_types_supported" #("public"))
          (cons "id_token_signing_alg_values_supported" #("RS256"))
          ;; S256 alone
          (cons "code_challenge_methods_supported" #("S256"))
          (cons "token_endpoint_auth_methods_supported"
-               #("client_secret_post" "none"))
+               (coerce auth-methods 'vector))
+         ;; required when private_key_jwt is among the methods
+         (cons "token_endpoint_auth_signing_alg_values_supported"
+               #("RS256"))
          (cons "scopes_supported" (coerce scopes 'vector))
          (cons "claims_supported" (coerce claims 'vector)))
    ;; omitted, not null, when there is none

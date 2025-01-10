@@ -6,8 +6,18 @@
   (name nil :type string :read-only t)          ; the "iss" claim
   (signing-key nil :type string :read-only t)   ; private key, PEM
   (kid nil :read-only t)
+  ;; the "aud" of an access token: the resource server; NIL means the issuer
+  (audience nil :read-only t)
+  ;; where clients present their credentials
+  (token-endpoint nil :read-only t)
   (access-token-lifetime 3600 :read-only t)
   (id-token-lifetime 3600 :read-only t)
   ;; lifetime of an authorisation code
   (code-lifetime 60 :read-only t)
   (refresh-token-lifetime (* 60 60 24 14) :read-only t))
+
+(defun issuer-access-audience (issuer)
+  (or (issuer-audience issuer) (issuer-name issuer)))
+
+(defun issuer-audiences (issuer)
+  (remove nil (list (issuer-name issuer) (issuer-token-endpoint issuer))))

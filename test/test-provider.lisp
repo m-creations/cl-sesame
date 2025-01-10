@@ -24,11 +24,14 @@
          :redirect-uris (list "https://evil.example/callback")
          :scopes '("read"))))
 
+(defparameter +token-endpoint+ "https://issuer.example/token")
+
 (defun test-issuer ()
   (sesame.provider:make-issuer
    :name "https://issuer.example"
    :signing-key (private-key)
-   :kid "key-1"))
+   :kid "key-1"
+   :token-endpoint +token-endpoint+))
 
 (defun verifier ()
   (let ((verifier (sesame:random-token 32)))
@@ -155,7 +158,8 @@
         (is (hash-table-p claims))
         (is (string= "user-1" (gethash "sub" claims)))
         (is (string= "read openid" (gethash "scope" claims)))
-        (is (string= "app" (gethash "aud" claims)))))))
+        ;; the audience is the resource server
+        (is (string= "https://issuer.example" (gethash "aud" claims)))))))
 
 (deftest test-a-code-cannot-be-replayed ()
   (multiple-value-bind (code verifier store issuer) (granted)
@@ -375,6 +379,28 @@
       (is (null (gethash "nonce" claims)))
       ;; auth_time still reports when the user actually authenticated.
       (is (integerp (gethash "auth_time" claims))))))
+
+(deftest test-replaying-a-code-revokes-what-it-produced ()
+  (multiple-value-bind (code verifier store issuer) (granted)
+    (let ((grant (exchange code verifier store issuer)))
+      (is (sesame.provider:grant-refresh-token grant))
+      ;; The replay.
+      (is (string= "invalid_grant"
+                   (refused () (exchange code verifier store issuer))))
+      ;; the refresh token of the first exchange is worthless now
+      (is (string= "invalid_grant"
+                   (refused ()
+                     (refresh issuer store
+                              (sesame.provider:grant-refresh-token grant))))))))
+
+(deftest test-an-unknown-code-revokes-nothing ()
+  (multiple-value-bind (code verifier store issuer) (granted)
+    (let ((grant (exchange code verifier store issuer)))
+      (is (string= "invalid_grant"
+                   (refused () (exchange "never-existed" verifier store issuer))))
+      (is (sesame.provider:grant-access-token
+           (refresh issuer store
+                    (sesame.provider:grant-refresh-token grant)))))))
 
 (deftest test-discovery-document-advertises-only-what-exists ()
   (let* ((document (sesame.provider:discovery-document

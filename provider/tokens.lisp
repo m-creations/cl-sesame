@@ -33,18 +33,34 @@
                       :claims claims
                       :id-token-claims id-token-claims
                       :auth-time (now)
+                      ;; the family of the tokens from this code, so that a replay can name it
+                      :family (random-token 16)
                       :issued-at (now)))
     code))
 
 (defun exchange-code (issuer store &key code client-id client-secret
+                                        client-assertion client-assertion-type
                                         redirect-uri code-verifier clients)
   (let ((client (and client-id (find-client client-id clients))))
     (unless client
       (refuse "invalid_client" "no such client"))
-    (unless (authenticate-client client client-secret)
+    (unless (client-grant-type-p client "authorization_code")
+      (refuse "unauthorized_client"
+              "this client is not registered for authorization_code"))
+    (unless (authenticate-client client
+                                 :secret client-secret
+                                 :assertion client-assertion
+                                 :assertion-type client-assertion-type
+                                 :audiences (issuer-audiences issuer)
+                                 :store store)
       (refuse "invalid_client" "client authentication failed"))
     ;; redeem first: a code that fails a check below is used up too
-    (let ((record (and code (redeem-code store code))))
+    (multiple-value-bind (record spent)
+        (if code (redeem-code store code) (values nil nil))
+      ;; a code presented twice: revoke the whole family
+      (when spent
+        (revoke-family store (getf spent :family))
+        (refuse "invalid_grant" "authorization code has already been used"))
       (unless record
         (refuse "invalid_grant" "unknown or already redeemed code"))
       (unless (equal (getf record :client-id) (client-id client))
@@ -63,37 +79,40 @@
                    :id-token-claims (getf record :id-token-claims)
                    :nonce (getf record :nonce)
                    :auth-time (getf record :auth-time)
-                   :family (random-token 16)))))
+                   :family (getf record :family)))))
 
 (defun issue-grant (issuer store client &key subject scope claims family
-                                             id-token-claims nonce auth-time)
+                                             id-token-claims nonce auth-time
+                                             (refresh-p t) (id-token-p t))
   (let* ((expires-in (issuer-access-token-lifetime issuer))
          (issued-at (now))
          (access-token
            (encode-jwt (append (list (cons "iss" (issuer-name issuer))
                                      (cons "sub" subject)
-                                     (cons "aud" (client-id client))
+                                     ;; the resource server, not the client
+                                     (cons "aud" (issuer-access-audience issuer))
                                      (cons "scope" (join-scope scope))
                                      (cons "iat" issued-at)
                                      (cons "exp" (+ issued-at expires-in)))
                                claims)
                        (issuer-signing-key issuer)
                        :kid (issuer-kid issuer)))
-         (refresh-token (random-token)))
-    (store-refresh store refresh-token
-                   (list :client-id (client-id client)
-                         :subject subject
-                         :scope scope
-                         :claims claims
-                         :id-token-claims id-token-claims
-                         :nonce nonce
-                         :auth-time auth-time
-                         :family family
-                         :issued-at issued-at))
+         (refresh-token (and refresh-p (random-token))))
+    (when refresh-p
+      (store-refresh store refresh-token
+                     (list :client-id (client-id client)
+                           :subject subject
+                           :scope scope
+                           :claims claims
+                           :id-token-claims id-token-claims
+                           :nonce nonce
+                           :auth-time auth-time
+                           :family family
+                           :issued-at issued-at)))
     (make-grant :access-token access-token
                 :refresh-token refresh-token
                 ;; only when the client asked for the user's identity
-                :id-token (when (openid-requested-p scope)
+                :id-token (when (and id-token-p (openid-requested-p scope))
                             (issue-id-token issuer client
                                             :subject subject
                                             :nonce nonce
@@ -104,11 +123,20 @@
                 :scope scope)))
 
 (defun refresh-tokens (issuer store &key refresh-token client-id
-                                         client-secret scope clients)
+                                         client-secret client-assertion
+                                         client-assertion-type scope clients)
   (let ((client (and client-id (find-client client-id clients))))
     (unless client
       (refuse "invalid_client" "no such client"))
-    (unless (authenticate-client client client-secret)
+    (unless (client-grant-type-p client "refresh_token")
+      (refuse "unauthorized_client"
+              "this client is not registered for refresh_token"))
+    (unless (authenticate-client client
+                                 :secret client-secret
+                                 :assertion client-assertion
+                                 :assertion-type client-assertion-type
+                                 :audiences (issuer-audiences issuer)
+                                 :store store)
       (refuse "invalid_client" "client authentication failed"))
     (multiple-value-bind (record spent)
         (if refresh-token
@@ -141,6 +169,39 @@
                      ;; no nonce in a refreshed identity token
                      :auth-time (getf record :auth-time)
                      :family (getf record :family))))))
+
+(defun client-credentials-grant (issuer store &key client-id client-secret
+                                                   client-assertion
+                                                   client-assertion-type
+                                                   scope clients claims)
+  (let ((client (and client-id (find-client client-id clients))))
+    (unless client
+      (refuse "invalid_client" "no such client"))
+    (unless (client-grant-type-p client "client_credentials")
+      (refuse "unauthorized_client"
+              "this client is not registered for client_credentials"))
+    ;; a public client has no credential
+    (unless (client-confidential-p client)
+      (refuse "invalid_client" "a public client cannot use this grant"))
+    (unless (authenticate-client client
+                                 :secret client-secret
+                                 :assertion client-assertion
+                                 :assertion-type client-assertion-type
+                                 :audiences (issuer-audiences issuer)
+                                 :store store)
+      (refuse "invalid_client" "client authentication failed"))
+    (let ((granted (granted-scope client scope)))
+      (unless granted
+        ;; no requested scope is granted: refuse here
+        (refuse "invalid_scope" "no requested scope is registered ~
+                                 for this client"))
+      (issue-grant issuer store client
+                   ;; The client is the subject: there is nobody else.
+                   :subject (client-id client)
+                   :scope granted
+                   :claims claims
+                   :refresh-p nil
+                   :id-token-p nil))))
 
 (defun grant-response (grant)
   (append (list (cons "access_token" (grant-access-token grant))
