@@ -463,3 +463,28 @@
 (deftest test-an-issuer-derives-its-public-key-when-not-given-one ()
   (is (string= (public-key)
                (cdr (sesame.provider:issuer-active-key (test-issuer))))))
+
+(deftest test-userinfo-reports-the-subject-and-nothing-invented ()
+  (let ((response (sesame.provider:userinfo-response
+                   "user-1" :claims '(("fhirUser" . "https://ex/Patient/1")))))
+    (is (string= "user-1" (cdr (assoc "sub" response :test #'string=))))
+    (is (string= "https://ex/Patient/1"
+                 (cdr (assoc "fhirUser" response :test #'string=))))
+    ;; Nothing beyond what was granted.
+    (is (= 2 (length response)))))
+
+(deftest test-userinfo-refuses-to-answer-about-nobody ()
+  (is (string= "invalid_token"
+               (refused () (sesame.provider:userinfo-response nil)))))
+
+(deftest test-discovery-advertises-userinfo-when-there-is-one ()
+  (let ((parsed (sesame:parse-json
+                 (sesame:json-octets
+                  (sesame.provider:discovery-document
+                   (test-issuer)
+                   :authorization-endpoint "https://issuer.example/authorize"
+                   :token-endpoint "https://issuer.example/token"
+                   :jwks-uri "https://issuer.example/jwks"
+                   :userinfo-endpoint "https://issuer.example/userinfo")))))
+    (is (string= "https://issuer.example/userinfo"
+                 (gethash "userinfo_endpoint" parsed)))))

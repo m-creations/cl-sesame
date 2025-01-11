@@ -81,6 +81,8 @@
    #:issue-id-token
    #:access-token-hash
    #:discovery-document
+   #:userinfo-response
+   #:openid-requested-p
    ;; errors
    #:token-error
    #:token-error-code

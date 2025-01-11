@@ -30,6 +30,12 @@
      (issuer-signing-key issuer)
      :kid (issuer-kid issuer))))
 
+(defun userinfo-response (subject &key claims)
+  (unless subject
+    (error 'token-error :code "invalid_token"
+                        :description "no subject to report"))
+  (cons (cons "sub" subject) claims))
+
 (defun discovery-document (issuer &key authorization-endpoint token-endpoint
                                        jwks-uri userinfo-endpoint
                                        (scopes '("openid"))
