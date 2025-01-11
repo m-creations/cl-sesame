@@ -10,6 +10,10 @@
   (audience nil :read-only t)
   ;; where clients present their credentials
   (token-endpoint nil :read-only t)
+  ;; the public half of SIGNING-KEY; derived when absent
+  (public-key nil :read-only t)
+  ;; retired keys that verifiers must still accept, as (kid . public-pem) pairs
+  (retired-keys nil :type list :read-only t)
   (access-token-lifetime 3600 :read-only t)
   (id-token-lifetime 3600 :read-only t)
   ;; lifetime of an authorisation code
@@ -21,3 +25,19 @@
 
 (defun issuer-audiences (issuer)
   (remove nil (list (issuer-name issuer) (issuer-token-endpoint issuer))))
+
+(defun issuer-active-key (issuer)
+  (cons (issuer-kid issuer)
+        (or (issuer-public-key issuer)
+            (cl-sesame:public-key (issuer-signing-key issuer)))))
+
+(defun issuer-key-set (issuer)
+  (cons (issuer-active-key issuer) (issuer-retired-keys issuer)))
+
+(defun issuer-jwks (issuer)
+  (cl-sesame:jwks (issuer-key-set issuer)))
+
+(defun issuer-verification-key (issuer kid)
+  (if kid
+      (cdr (assoc kid (issuer-key-set issuer) :test #'equal))
+      (cdr (issuer-active-key issuer))))

@@ -417,3 +417,49 @@
     (is (equalp #("S256") (gethash "code_challenge_methods_supported" parsed)))
     ;; no userinfo endpoint was given: the key is absent
     (is (null (nth-value 1 (gethash "userinfo_endpoint" parsed))))))
+
+(defvar *rotation-keys* nil)
+
+(defun rotation-keys ()
+  (or *rotation-keys*
+      (setf *rotation-keys* (multiple-value-list (sesame:generate-rsa-key)))))
+
+(defun rotating-issuer ()
+  (sesame.provider:make-issuer
+   :name "https://issuer.example"
+   :signing-key (first (rotation-keys))
+   :kid "key-2"
+   :public-key (second (rotation-keys))
+   :retired-keys (list (cons "key-1" (public-key)))))
+
+(deftest test-a-key-set-publishes-every-key-a-verifier-may-need ()
+  (let* ((document (sesame:parse-json
+                    (sesame:json-octets
+                     (sesame.provider:issuer-jwks (rotating-issuer)))))
+         (keys (gethash "keys" document)))
+    (is (= 2 (length keys)))
+    ;; the active key comes first
+    (is (string= "key-2" (gethash "kid" (aref keys 0))))
+    (is (string= "key-1" (gethash "kid" (aref keys 1))))))
+
+(deftest test-a-token-from-before-a-rotation-still-verifies ()
+  (multiple-value-bind (code verifier store issuer) (granted)
+    (let* ((old-token (sesame.provider:grant-access-token
+                       (exchange code verifier store issuer)))
+           (rotated (rotating-issuer))
+           (kid (sesame:jwt-kid old-token)))
+      (is (string= "key-1" kid))
+      (is (hash-table-p
+           (sesame:verify-jwt old-token
+                              (sesame.provider:issuer-verification-key
+                               rotated kid)))))))
+
+(deftest test-a-token-naming-no-key-is-verified-against-the-active-one ()
+  (let ((rotated (rotating-issuer)))
+    (is (string= (cdr (sesame.provider:issuer-active-key rotated))
+                 (sesame.provider:issuer-verification-key rotated nil)))
+    (is (null (sesame.provider:issuer-verification-key rotated "no-such-key")))))
+
+(deftest test-an-issuer-derives-its-public-key-when-not-given-one ()
+  (is (string= (public-key)
+               (cdr (sesame.provider:issuer-active-key (test-issuer))))))

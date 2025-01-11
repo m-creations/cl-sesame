@@ -67,6 +67,12 @@
    #:issuer-token-endpoint
    #:issuer-access-audience
    #:issuer-audiences
+   #:issuer-public-key
+   #:issuer-retired-keys
+   #:issuer-active-key
+   #:issuer-key-set
+   #:issuer-jwks
+   #:issuer-verification-key
    #:issuer-access-token-lifetime
    #:issuer-code-lifetime
    #:issuer-refresh-token-lifetime
