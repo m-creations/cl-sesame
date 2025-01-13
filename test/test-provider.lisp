@@ -488,3 +488,69 @@
                    :userinfo-endpoint "https://issuer.example/userinfo")))))
     (is (string= "https://issuer.example/userinfo"
                  (gethash "userinfo_endpoint" parsed)))))
+
+(defun no-pkce-clients ()
+  (list (sesame.provider:make-client
+         "legacy"
+         :redirect-uris (list +redirect+)
+         :scopes '("read" "openid")
+         :confidential-p t
+         :secret-hash (sesame:hash-password "l3gacy" :iterations 1000)
+         :require-pkce nil)))
+
+(defun authorize-legacy (&rest overrides)
+  (apply #'sesame.provider:validate-authorization-request
+         (append overrides
+                 (list :client-id "legacy"
+                       :redirect-uri +redirect+
+                       :response-type "code"
+                       :scope "read openid"
+                       :state "xyz"
+                       :clients (no-pkce-clients)))))
+
+(deftest test-pkce-is-required-unless-the-registration-says-otherwise ()
+  (multiple-value-bind (disposition error) (authorize :code-challenge nil
+                                                      :code-challenge-method nil)
+    (is (eq :redirect disposition))
+    (is (string= "invalid_request" error)))
+  (is (eq :ok (authorize-legacy))))
+
+(deftest test-a-challenge-that-is-sent-must-be-one-we-implement ()
+  (multiple-value-bind (disposition error)
+      (authorize-legacy :code-challenge "whatever"
+                        :code-challenge-method "plain")
+    (is (eq :redirect disposition))
+    (is (string= "invalid_request" error))))
+
+(deftest test-a-code-issued-without-a-challenge-refuses-a-verifier ()
+  (multiple-value-bind (disposition request) (authorize-legacy)
+    (is (eq :ok disposition))
+    (let* ((store (sesame.provider:make-memory-store))
+           (issuer (test-issuer))
+           (code (sesame.provider:issue-code store request :subject "user-1")))
+      (is (string= "invalid_grant"
+                   (refused ()
+                     (sesame.provider:exchange-code
+                      issuer store :code code :client-id "legacy"
+                      :client-secret "l3gacy"
+                      :redirect-uri +redirect+ :code-verifier "made-up"
+                      :clients (no-pkce-clients)))))))
+  ;; And without one it works.
+  (multiple-value-bind (disposition request) (authorize-legacy)
+    (let* ((store (sesame.provider:make-memory-store))
+           (issuer (test-issuer))
+           (code (sesame.provider:issue-code store request :subject "user-1")))
+      (is (sesame.provider:grant-access-token
+           (sesame.provider:exchange-code
+            issuer store :code code :client-id "legacy"
+            :client-secret "l3gacy"
+            :redirect-uri +redirect+ :clients (no-pkce-clients)))))))
+
+(deftest test-a-code-issued-with-a-challenge-always-needs-its-verifier ()
+  (multiple-value-bind (code verifier store issuer) (granted)
+    (declare (ignore verifier))
+    (is (string= "invalid_grant"
+                 (refused ()
+                   (sesame.provider:exchange-code
+                    issuer store :code code :client-id "app"
+                    :redirect-uri +redirect+ :clients (test-clients)))))))

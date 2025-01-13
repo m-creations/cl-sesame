@@ -21,6 +21,7 @@
    #:client-secret-hash
    #:client-keys
    #:client-grant-types
+   #:client-require-pkce
    #:client-grant-type-p
    #:find-client
    #:+interactive-grant-types+

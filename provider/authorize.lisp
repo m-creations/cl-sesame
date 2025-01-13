@@ -7,7 +7,8 @@
   (redirect-uri nil :type string :read-only t)
   (scope nil :type list :read-only t)
   (state nil :read-only t)
-  (challenge nil :type string :read-only t)
+  ;; NIL when the client is registered without PKCE; carried on the code
+  (challenge nil :read-only t)
   ;; carried through to the identity token unchanged
   (nonce nil :read-only t))
 
@@ -31,10 +32,12 @@
       ;; the redirect URI is registered: from here errors go to the client
       ((not (equal response-type "code"))
        (values :redirect "unsupported_response_type" state))
-      ;; PKCE is required of every client
-      ((null code-challenge)
+      ;; PKCE is required unless the registration says otherwise
+      ((and (null code-challenge) (client-require-pkce client))
        (values :redirect "invalid_request" state))
-      ((not (equal code-challenge-method +challenge-method+))
+      ;; a challenge that is present must use a method this server implements
+      ((and code-challenge
+            (not (equal code-challenge-method +challenge-method+)))
        (values :redirect "invalid_request" state))
       (t
        (values :ok

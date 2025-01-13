@@ -68,8 +68,17 @@
       (unless (and redirect-uri
                    (equal (getf record :redirect-uri) redirect-uri))
         (refuse "invalid_grant" "redirect_uri does not match the request"))
-      (unless (pkce-matches-p code-verifier (getf record :challenge))
-        (refuse "invalid_grant" "code_verifier does not match the challenge"))
+      ;; the challenge recorded with the code decides, not the request
+      (let ((challenge (getf record :challenge)))
+        (cond (challenge
+               (unless (pkce-matches-p code-verifier challenge)
+                 (refuse "invalid_grant"
+                         "code_verifier does not match the challenge")))
+              (code-verifier
+               ;; no challenge was registered: a verifier is refused
+               (refuse "invalid_grant"
+                       "a code_verifier was sent for a code issued ~
+                        without a challenge"))))
       (when (> (now) (+ (getf record :issued-at) (issuer-code-lifetime issuer)))
         (refuse "invalid_grant" "code has expired"))
       (issue-grant issuer store client

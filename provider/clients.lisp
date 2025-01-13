@@ -8,7 +8,8 @@
 (defstruct (client (:constructor make-client
                        (id &key redirect-uris scopes
                                 confidential-p secret-hash keys
-                                (grant-types +interactive-grant-types+))))
+                                (grant-types +interactive-grant-types+)
+                                (require-pkce t))))
   (id nil :type string :read-only t)
   (redirect-uris nil :type list :read-only t)
   (scopes nil :type list :read-only t)
@@ -16,7 +17,9 @@
   (secret-hash nil :read-only t)
   ;; public keys of the client's assertions: PEM strings or (kid . pem) pairs
   (keys nil :type list :read-only t)
-  (grant-types +interactive-grant-types+ :type list :read-only t))
+  (grant-types +interactive-grant-types+ :type list :read-only t)
+  ;; whether this client must use PKCE; true by default
+  (require-pkce t :read-only t))
 
 (defun find-client (id clients)
   (find id clients :key #'client-id :test #'string=))
