@@ -554,3 +554,109 @@
                    (sesame.provider:exchange-code
                     issuer store :code code :client-id "app"
                     :redirect-uri +redirect+ :clients (test-clients)))))))
+
+(defun at-time (seconds thunk)
+  (let* ((base (sesame:now))
+         (sesame:*clock* (lambda () (+ base seconds))))
+    (funcall thunk)))
+
+(deftest test-presenting-another-clients-refresh-token-revokes-the-family ()
+  (multiple-value-bind (code verifier store issuer) (granted)
+    (let ((token (sesame.provider:grant-refresh-token
+                  (exchange code verifier store issuer))))
+      (is (string= "invalid_grant"
+                   (refused ()
+                     (sesame.provider:refresh-tokens
+                      issuer store
+                      :refresh-token token
+                      :client-id "confidential-app"
+                      :client-secret "s3cret"
+                      :clients (test-clients)))))
+      ;; the family is gone from the store
+      (is (zerop (family-records store))))))
+
+(defun family-records (store &optional family)
+  (let ((count 0))
+    (maphash (lambda (token record)
+               (declare (ignore token))
+               (when (or (null family) (equal family (getf record :family)))
+                 (incf count)))
+             (sesame.provider::store-refreshes store))
+    count))
+
+(deftest test-an-expired-refresh-token-revokes-the-family ()
+  (multiple-value-bind (code verifier store issuer) (granted)
+    (let* ((first (exchange code verifier store issuer))
+           (second (refresh issuer store
+                            (sesame.provider:grant-refresh-token first)))
+           (fresh (sesame.provider:grant-refresh-token second)))
+      ;; the family has a spent record and a live one
+      (is (= 2 (family-records store)))
+      (at-time (+ (sesame.provider:issuer-refresh-token-lifetime issuer) 60)
+               (lambda ()
+                 (is (string= "invalid_grant"
+                              (refused () (refresh issuer store fresh))))
+                 (is (zerop (family-records store))))))))
+
+(deftest test-a-record-is-not-swept-while-its-token-is-still-valid ()
+  (let* ((store (sesame.provider:make-memory-store))
+         (issued (sesame:now))
+         (long (* 60 60 24 60)))          ; twice the retention window
+    (sesame.provider:store-refresh store "long-lived"
+                                   (list :client-id "app"
+                                         :family "f1"
+                                         :issued-at issued
+                                         :expires-at (+ issued long)))
+    ;; Spend it, so a replay has something to find.
+    (is (sesame.provider:redeem-refresh store "long-lived"))
+    ;; a write past the old cutoff triggers the sweep
+    (at-time (* 60 60 24 45)
+             (lambda ()
+               (sesame.provider:store-refresh store "later"
+                                              (list :issued-at (sesame:now)
+                                                    :family "f2"))
+               ;; the replay is still recognised and names the family
+               (multiple-value-bind (record spent)
+                   (sesame.provider:redeem-refresh store "long-lived")
+                 (is (null record))
+                 (is (equal "f1" (getf spent :family))))))))
+
+(deftest test-an-assertion-may-not-live-for-ever ()
+  (is (string= "invalid_client"
+               (refused () (backend-grant
+                            :client-assertion (assertion :lifetime (* 60 60 24 365))))))
+  ;; Inside the bound it is fine.
+  (is (sesame.provider:grant-access-token
+       (backend-grant :client-assertion (assertion :lifetime 120)))))
+
+(deftest test-a-client-is-not-issued-a-code-it-could-never-redeem ()
+  (multiple-value-bind (verifier challenge) (verifier)
+    (declare (ignore verifier))
+    (multiple-value-bind (disposition error)
+        (sesame.provider:validate-authorization-request
+         :client-id "loader" :redirect-uri +redirect+ :response-type "code"
+         :scope "read" :state "xyz"
+         :code-challenge challenge :code-challenge-method "S256"
+         :clients (list (sesame.provider:make-client
+                         "loader"
+                         :redirect-uris (list +redirect+)
+                         :scopes '("read")
+                         :confidential-p t
+                         :secret-hash (sesame:hash-password "x" :iterations 1000)
+                         :grant-types '("client_credentials"))))
+      (is (eq :redirect disposition))
+      (is (string= "unauthorized_client" error)))))
+
+(deftest test-a-public-client-cannot-be-registered-without-pkce ()
+  (is (nth-value 1 (ignore-errors
+                    (sesame.provider:make-client
+                     "reckless"
+                     :redirect-uris (list +redirect+)
+                     :require-pkce nil))))
+  ;; Confidential with PKCE off is allowed: the secret is still there.
+  (is (sesame.provider:make-client
+       "deliberate"
+       :redirect-uris (list +redirect+)
+       :confidential-p t
+       :secret-hash (sesame:hash-password "x" :iterations 1000)
+       :require-pkce nil)))

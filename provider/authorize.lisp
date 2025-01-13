@@ -32,6 +32,9 @@
       ;; the redirect URI is registered: from here errors go to the client
       ((not (equal response-type "code"))
        (values :redirect "unsupported_response_type" state))
+      ;; no code for a client that cannot redeem one
+      ((not (client-grant-type-p client "authorization_code"))
+       (values :redirect "unauthorized_client" state))
       ;; PKCE is required unless the registration says otherwise
       ((and (null code-challenge) (client-require-pkce client))
        (values :redirect "invalid_request" state))

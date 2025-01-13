@@ -52,6 +52,8 @@
                                  :assertion client-assertion
                                  :assertion-type client-assertion-type
                                  :audiences (issuer-audiences issuer)
+                                 :max-assertion-lifetime
+                                 (issuer-max-assertion-lifetime issuer)
                                  :store store)
       (refuse "invalid_client" "client authentication failed"))
     ;; redeem first: a code that fails a check below is used up too
@@ -117,7 +119,11 @@
                            :nonce nonce
                            :auth-time auth-time
                            :family family
-                           :issued-at issued-at)))
+                           :issued-at issued-at
+                           ;; recorded: the store has no issuer to ask when sweeping
+                           :expires-at (+ issued-at
+                                          (issuer-refresh-token-lifetime
+                                           issuer)))))
     (make-grant :access-token access-token
                 :refresh-token refresh-token
                 ;; only when the client asked for the user's identity
@@ -145,6 +151,8 @@
                                  :assertion client-assertion
                                  :assertion-type client-assertion-type
                                  :audiences (issuer-audiences issuer)
+                                 :max-assertion-lifetime
+                                 (issuer-max-assertion-lifetime issuer)
                                  :store store)
       (refuse "invalid_client" "client authentication failed"))
     (multiple-value-bind (record spent)
@@ -197,6 +205,8 @@
                                  :assertion client-assertion
                                  :assertion-type client-assertion-type
                                  :audiences (issuer-audiences issuer)
+                                 :max-assertion-lifetime
+                                 (issuer-max-assertion-lifetime issuer)
                                  :store store)
       (refuse "invalid_client" "client authentication failed"))
     (let ((granted (granted-scope client scope)))

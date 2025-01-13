@@ -5,7 +5,7 @@
 (defparameter +interactive-grant-types+
   '("authorization_code" "refresh_token"))
 
-(defstruct (client (:constructor make-client
+(defstruct (client (:constructor %make-client
                        (id &key redirect-uris scopes
                                 confidential-p secret-hash keys
                                 (grant-types +interactive-grant-types+)
@@ -21,6 +21,16 @@
   ;; whether this client must use PKCE; true by default
   (require-pkce t :read-only t))
 
+(defun make-client (id &rest arguments
+                   &key redirect-uris scopes confidential-p secret-hash keys
+                        grant-types (require-pkce t))
+  (declare (ignore redirect-uris scopes secret-hash keys grant-types))
+  (when (and (not confidential-p) (not require-pkce))
+    (error "a public client cannot be registered without PKCE: it has ~
+            no credential either, so an intercepted code would be ~
+            enough on its own"))
+  (apply #'%make-client id arguments))
+
 (defun find-client (id clients)
   (find id clients :key #'client-id :test #'string=))
 
@@ -32,19 +42,22 @@
   "urn:ietf:params:oauth:client-assertion-type:jwt-bearer")
 
 (defun authenticate-client (client &key secret assertion assertion-type
-                                        audiences store)
+                                        audiences store
+                                        (max-assertion-lifetime 300))
   (cond ((not (client-confidential-p client)) t)
         ((client-keys client)
          (and assertion
               (equal assertion-type +jwt-bearer-assertion-type+)
               (verify-client-assertion client assertion
                                        :audiences audiences
-                                       :store store)))
+                                       :store store
+                                       :max-lifetime max-assertion-lifetime)))
         ((null (client-secret-hash client)) nil)
         ((null secret) nil)
         (t (cl-sesame:verify-password secret (client-secret-hash client)))))
 
-(defun verify-client-assertion (client assertion &key audiences store)
+(defun verify-client-assertion (client assertion &key audiences store
+                                                     (max-lifetime 300))
   (let ((key (assertion-key client assertion)))
     (when key
       (multiple-value-bind (claims reason)
@@ -54,6 +67,10 @@
              ;; iss and sub are both the client (RFC 7523)
              (equal (gethash "sub" claims) (client-id client))
              (assertion-audience-p (gethash "aud" claims) audiences)
+             ;; the server bounds the lifetime of an assertion
+             (let ((expiry (gethash "exp" claims)))
+               (and (integerp expiry)
+                    (<= expiry (+ (cl-sesame:now) max-lifetime))))
              (let ((jti (gethash "jti" claims)))
                (and (stringp jti)
                     store

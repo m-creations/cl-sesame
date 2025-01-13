@@ -18,7 +18,9 @@
   (id-token-lifetime 3600 :read-only t)
   ;; lifetime of an authorisation code
   (code-lifetime 60 :read-only t)
-  (refresh-token-lifetime (* 60 60 24 14) :read-only t))
+  (refresh-token-lifetime (* 60 60 24 14) :read-only t)
+  ;; how far in the future a client assertion's "exp" may be
+  (max-assertion-lifetime 300 :read-only t))
 
 (defun issuer-access-audience (issuer)
   (or (issuer-audience issuer) (issuer-name issuer)))
