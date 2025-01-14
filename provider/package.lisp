@@ -38,6 +38,7 @@
    #:consume-jti
    ;; the authorisation request
    #:authorization-request
+   #:make-authorization-request
    #:request-client
    #:request-redirect-uri
    #:request-scope
