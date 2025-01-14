@@ -1,0 +1,30 @@
+Source: libsesame
+Section: libs
+Priority: optional
+Maintainer: m-creations GmbH <info@m-creations.net>
+Build-Depends: debhelper-compat (= 13),
+               pkg-config,
+               libssl-dev
+Rules-Requires-Root: no
+Standards-Version: 4.6.2
+
+Package: libsesame
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: JOSE cryptography shim over OpenSSL for Common Lisp (cl-sesame)
+ A flat, CFFI-friendly C API over OpenSSL's EVP interface: RSA key
+ generation, RSASSA-PKCS1-v1_5 signing and verification with SHA-256,
+ public-key parameter extraction for JSON Web Keys, PBKDF2 password
+ derivation, constant-time comparison and secure randomness.
+ .
+ The primitives are OpenSSL's throughout. This library exists so that
+ the Common Lisp side can reach them across one narrow boundary,
+ rather than reimplementing any of them.
+
+Package: libsesame-dev
+Architecture: any
+Depends: libsesame (= ${binary:Version}), ${misc:Depends}
+Description: development header for libsesame
+ The sesame.h header matching libsesame. Needed only to compile C
+ callers; the Common Lisp bindings are hand-written defcfun forms and
+ need the library package alone.

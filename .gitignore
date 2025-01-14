@@ -8,3 +8,12 @@
 # ASDF/quicklisp
 *.fasl
 .qlot/
+
+# Debian build products (dpkg-buildpackage writes the .deb one level
+# up, but debhelper's scratch and staging directories land here)
+/debian/.debhelper/
+/debian/debhelper-build-stamp
+/debian/files
+/debian/*.substvars
+/debian/libsesame/
+/debian/libsesame-dev/

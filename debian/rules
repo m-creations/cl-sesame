@@ -1,0 +1,29 @@
+#!/usr/bin/make -f
+# libsesame links OpenSSL dynamically: the package depends on the
+# distribution's libssl through ${shlibs:Depends}.
+
+# hardening=+all: the distribution default leaves bindnow off
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+
+include /usr/share/dpkg/buildflags.mk
+export CFLAGS CPPFLAGS LDFLAGS
+
+DEB_HOST_MULTIARCH ?= $(shell dpkg-architecture -qDEB_HOST_MULTIARCH)
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	$(MAKE) -C libsesame lib
+
+override_dh_auto_install:
+	install -D -m 0644 libsesame/build/libsesame.so \
+	  debian/libsesame/usr/lib/$(DEB_HOST_MULTIARCH)/libsesame.so
+	install -D -m 0644 libsesame/src/sesame.h \
+	  debian/libsesame-dev/usr/include/sesame.h
+
+override_dh_auto_test:
+	# the C shim is tested through the Lisp suite
+
+override_dh_auto_clean:
+	rm -rf libsesame/build

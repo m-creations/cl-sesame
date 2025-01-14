@@ -3,7 +3,8 @@ ifeq ($(origin CC),default)
 CC := gcc
 endif
 
-CFLAGS += -Wall -Wextra -O2 -Isrc $(shell pkg-config --cflags libcrypto)
+CFLAGS += -Wall -Wextra -O2 -Isrc
+CPPFLAGS += $(shell pkg-config --cflags libcrypto)
 LDLIBS += $(shell pkg-config --libs libcrypto)
 
 BUILD := build
@@ -14,9 +15,11 @@ all: lib
 
 lib: $(BUILD)/libsesame.so
 
+# CPPFLAGS and LDFLAGS are honoured: a distribution build passes its hardening flags there
 $(BUILD)/libsesame.so: src/sesame.c src/sesame.h
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -fPIC -shared -o $@ src/sesame.c $(LDLIBS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared $(LDFLAGS) \
+	  -o $@ src/sesame.c $(LDLIBS)
 
 clean:
 	rm -rf $(BUILD)

@@ -1,0 +1,6 @@
+libsesame (0.0.0-1) unstable; urgency=medium
+
+  * Placeholder — CI rewrites this entry with the tag version and
+    distro suffix before dpkg-buildpackage (see .gitlab-ci.yml).
+
+ -- m-creations GmbH <info@m-creations.net>  Wed, 26 Aug 2026 12:00:00 +0000
