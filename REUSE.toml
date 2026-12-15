@@ -1,0 +1,7 @@
+version = 1
+
+# Debian packaging files whose formats have no comment syntax
+[[annotations]]
+path = ["debian/changelog", "debian/copyright", "debian/libsesame.docs", "debian/source/format"]
+SPDX-FileCopyrightText = "© 2025 m-creations GmbH"
+SPDX-License-Identifier = "AGPL-3.0-or-later"

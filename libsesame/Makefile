@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: © 2024 m-creations GmbH
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # replace only make's own default of CC
 ifeq ($(origin CC),default)
 CC := gcc

@@ -63,7 +63,16 @@ make test                  # runs the Lisp suite
 Building the shim needs a C compiler and OpenSSL development headers
 (`libssl-dev` on Debian and derivatives).
 
+== Contributions
+
+See link:CONTRIBUTING.org[CONTRIBUTING.org].
+
 == Licence
 
-GNU Affero General Public License, version 3 or later; see `LICENCE`
-and `NOTICE`.
+The software in this project is published under link:LICENSES/AGPL-3.0-or-later.txt[GNU Affero General Public License, version 3 or later]; see also `NOTICE`. m-creations GmbH also offers the library under commercial licences.
+
+We use the https://reuse.software/[REUSE specification] to specify the licence of each file.
+
+SPDX-License-Identifier: AGPL-3.0-or-later
+
+SPDX-FileCopyrightText: © 2024 m-creations GmbH

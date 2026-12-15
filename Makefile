@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: © 2024 m-creations GmbH
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Lisp side only; the C shim builds with `make -C libsesame`.
 
 .PHONY: test build clean

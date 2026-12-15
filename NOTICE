@@ -2,4 +2,8 @@ cl-sesame
 Copyright © 2024-present m-creations GmbH
 
 cl-sesame is published under the GNU Affero General Public License,
-version 3 or later; its text is in LICENCE.
+version 3 or later; its text is in
+LICENSES/AGPL-3.0-or-later.txt.
+
+SPDX-FileCopyrightText: © 2024 m-creations GmbH
+SPDX-License-Identifier: AGPL-3.0-or-later
