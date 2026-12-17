@@ -7,7 +7,7 @@
   (:unix (:or #.(namestring
                  (asdf:system-relative-pathname
                   :cl-sesame "libsesame/build/libsesame.so"))
-              (:default "libsesame")))
+              "libsesame.so.0"))
   (t (:default "libsesame")))
 
 (cffi:use-foreign-library libsesame)

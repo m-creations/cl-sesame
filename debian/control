@@ -3,14 +3,14 @@
 Source: libsesame
 Section: libs
 Priority: optional
-Maintainer: m-creations GmbH <info@m-creations.net>
+Maintainer: m-creations GmbH <information@m-creations.com>
 Build-Depends: debhelper-compat (= 13),
                pkg-config,
                libssl-dev
 Rules-Requires-Root: no
 Standards-Version: 4.6.2
 
-Package: libsesame
+Package: libsesame0
 Architecture: any
 Depends: ${shlibs:Depends}, ${misc:Depends}
 Description: JOSE cryptography shim over OpenSSL for Common Lisp (cl-sesame)
@@ -25,8 +25,10 @@ Description: JOSE cryptography shim over OpenSSL for Common Lisp (cl-sesame)
 
 Package: libsesame-dev
 Architecture: any
-Depends: libsesame (= ${binary:Version}), ${misc:Depends}
-Description: development header for libsesame
- The sesame.h header matching libsesame. Needed only to compile C
- callers; the Common Lisp bindings are hand-written defcfun forms and
- need the library package alone.
+Depends: libsesame0 (= ${binary:Version}), ${misc:Depends}
+Breaks: libsesame (<< 0.2.0~)
+Replaces: libsesame (<< 0.2.0~)
+Description: development files for libsesame
+ The sesame.h header and the link libsesame.so matching libsesame0.
+ Needed only to compile C callers; the Common Lisp bindings are
+ hand-written defcfun forms and need the library package alone.

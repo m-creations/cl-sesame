@@ -20,10 +20,12 @@ override_dh_auto_build:
 	$(MAKE) -C libsesame lib
 
 override_dh_auto_install:
-	install -D -m 0644 libsesame/build/libsesame.so \
-	  debian/libsesame/usr/lib/$(DEB_HOST_MULTIARCH)/libsesame.so
+	install -D -m 0644 libsesame/build/libsesame.so.0 \
+	  debian/libsesame0/usr/lib/$(DEB_HOST_MULTIARCH)/libsesame.so.0
 	install -D -m 0644 libsesame/src/sesame.h \
 	  debian/libsesame-dev/usr/include/sesame.h
+	install -d debian/libsesame-dev/usr/lib/$(DEB_HOST_MULTIARCH)
+	ln -s libsesame.so.0 debian/libsesame-dev/usr/lib/$(DEB_HOST_MULTIARCH)/libsesame.so
 
 override_dh_auto_test:
 	# the C shim is tested through the Lisp suite

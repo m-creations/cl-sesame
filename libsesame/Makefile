@@ -16,13 +16,18 @@ BUILD := build
 
 all: lib
 
+SONAME := libsesame.so.0
+
 lib: $(BUILD)/libsesame.so
 
 # CPPFLAGS and LDFLAGS are honoured: a distribution build passes its hardening flags there
-$(BUILD)/libsesame.so: src/sesame.c src/sesame.h
+$(BUILD)/$(SONAME): src/sesame.c src/sesame.h
 	@mkdir -p $(BUILD)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared $(LDFLAGS) \
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared $(LDFLAGS) -Wl,-soname,$(SONAME) \
 	  -o $@ src/sesame.c $(LDLIBS)
+
+$(BUILD)/libsesame.so: $(BUILD)/$(SONAME)
+	ln -sf $(SONAME) $@
 
 clean:
 	rm -rf $(BUILD)

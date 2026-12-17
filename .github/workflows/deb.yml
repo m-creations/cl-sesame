@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: © 2026 m-creations GmbH
+#
+# Builds the packages libsesame0 and libsesame-dev for every suite and
+# architecture; a tag attaches them to its release.
+
+name: "Debian packages"
+on:
+  push:
+    branches: [main]
+    tags: ['*']
+  pull_request:
+
+# the reusable workflow attaches the packages to the release of a tag
+permissions:
+  contents: write
+
+jobs:
+  deb:
+    uses: m-creations/apt/.github/workflows/build-deb.yml@main
+    with:
+      version-from-tag: true

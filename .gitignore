@@ -18,5 +18,5 @@
 /debian/debhelper-build-stamp
 /debian/files
 /debian/*.substvars
-/debian/libsesame/
+/debian/libsesame0/
 /debian/libsesame-dev/
